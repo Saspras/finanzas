@@ -99,6 +99,7 @@
   .hist th { color:var(--muted); font-weight:500; font-size:12px; }
   .hist td.num, .hist th.num { text-align:right; font-variant-numeric:tabular-nums; }
   .hist .x { background:none; border:0; color:var(--danger); cursor:pointer; padding:2px 6px; }
+  .cod-row { display:flex; gap:8px; } .cod-row input { flex:1; min-width:0; } .cod-row .btn { white-space:nowrap; }
   .pick { grid-column:1 / -1; padding:10px; border-radius:10px; background:var(--panel-2); border:1px dashed var(--line-2); }
   .busy { grid-column:1 / -1; text-align:center; color:var(--muted); padding:20px; }
 </style>
@@ -118,7 +119,7 @@
 
   <div class="bar">
     <input type="search" id="q" placeholder="Buscar producto o código…">
-    <select id="fRubro"><option value="">Todos</option></select>
+    <select id="fRubro"><option value="">Todos</option><option value="__sin">Sin código</option></select>
     <button class="btn" id="newBtn">+ Producto</button>
   </div>
   <ul class="prods" id="prods"></ul>
@@ -138,7 +139,10 @@
     <label class="full">Nombre <input type="text" id="pNombre" required placeholder="Ej: Arroz Gallo Oro parboil"></label>
     <label>Contenido <input type="text" id="pCont" placeholder="Ej: 1 kg, 500 g, 3 u"></label>
     <label>Rubro <select id="pRubro"></select></label>
-    <label class="full">Código de barras <input type="text" id="pCodigo" inputmode="numeric" placeholder="(opcional)"></label>
+    <label class="full">Código de barras
+      <span class="cod-row"><input type="text" id="pCodigo" inputmode="numeric" placeholder="(opcional)"><button type="button" class="btn" id="pScan" title="Sacarle foto al código">📷 Escanear</button></span>
+    </label>
+    <input type="file" id="pFoto" accept="image/*" capture="environment" hidden>
     <div class="dlg-actions">
       <button type="button" class="btn danger left" id="pDel">Eliminar</button>
       <button type="button" class="btn" id="pCancel">Cancelar</button>
@@ -220,7 +224,7 @@ function showMsg(t, err) { $('msg').hidden = !t; $('msg').textContent = t || '';
 function render() {
   const q = $('q').value.trim().toLowerCase(), r = $('fRubro').value;
   const list = productos
-    .filter(p => (!r || p.rubro === r) && (!q || p.nombre.toLowerCase().includes(q) || (p.codigo || '').includes(q)))
+    .filter(p => (!r || (r === '__sin' ? !p.codigo : p.rubro === r)) && (!q || p.nombre.toLowerCase().includes(q) || (p.codigo || '').includes(q)))
     .map(p => ({ p, h: histDe(p.id) }))
     .sort((a, b) => (b.h[0]?.fecha || '').localeCompare(a.h[0]?.fecha || '') || a.p.nombre.localeCompare(b.p.nombre));
   $('prods').innerHTML = list.map(({ p, h }) => {
@@ -324,6 +328,19 @@ function openProd(p, preset, sub) {
 }
 $('newBtn').addEventListener('click', () => openProd());
 $('pCancel').addEventListener('click', () => $('prodDlg').close());
+// Escanear el código desde el diálogo (para productos cargados sin código)
+$('pScan').addEventListener('click', () => { $('pFoto').value = ''; $('pFoto').click(); });
+$('pFoto').addEventListener('change', async () => {
+  const file = $('pFoto').files[0]; if (!file) return;
+  const btn = $('pScan'), txt = btn.textContent; btn.disabled = true; btn.textContent = 'Leyendo…';
+  let codigo = null;
+  try { codigo = await leerCodigo(file); } catch (e) { alert(e.message); }
+  btn.disabled = false; btn.textContent = txt;
+  if (!codigo) { alert('No pude leer el código. Probá más cerca y derecho, o escribí los números de abajo de las barras.'); $('pCodigo').focus(); return; }
+  const otro = productos.find(x => x.codigo === codigo && x.id !== $('pId').value);
+  if (otro) return alert(`Ese código (${codigo}) ya es de "${otro.nombre}".`);
+  $('pCodigo').value = codigo;
+});
 $('pLinkSel').addEventListener('change', () => {
   const x = productos.find(p => p.id === $('pLinkSel').value);
   if (x) { $('pNombre').value = x.nombre; $('pCont').value = x.contenido; $('pRubro').value = x.rubro; }
